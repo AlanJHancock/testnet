@@ -14,13 +14,13 @@
 //! applied in both places -- same maintenance tradeoff address-format.ts
 //! already accepted.
 //!
-//! Only the CURRENT, non-gated default wallet encoding ("synw" HRP) is
-//! covered here -- NOT the Phase 3 contract-address SNTS-01 migration
-//! ("sync" HRP + SHA3-256 derivation), which stays behind Justin's
-//! sequencing decision (see vm::bech32::derive_contract_address_snts01's
-//! doc comment and notes/synq-forge-toolchain/address-engine-migration-scope.md).
-//! addr.contract_address (import index 19) is intentionally left
-//! undeclared here.
+//! Wallet encoding ("synw" HRP) plus, since 25 Nov 2026, the contract-address
+//! derivation ("sync" HRP + SHA3-256, a port of
+//! vm::bech32::derive_contract_address_snts01) behind `addr.contract_address`
+//! (import index 19). Nothing is deployed on chain 1266 and its genesis is being
+//! redone, so there is no legacy tsynq address to preserve. INTERIM: Justin's
+//! frozen NATIVE_256 form (16 Oct 2026) will replace this derivation once agreed;
+//! until then this matches the native vm crate's default so both engines agree.
 //!
 //! Legacy tsynq1.../synq1... decode is intentionally NOT implemented --
 //! decode_network_address returns a clear "not supported" error for those
@@ -167,6 +167,25 @@ pub fn encode_network_address(hrp: &str, id: &[u8; 20]) -> Result<String, String
 pub fn encode_wallet_address(id: &[u8; 20]) -> Result<String, String> {
     encode_network_address(HRP_WALLET, id)
 }
+
+/// Contract-address derivation: SHA3-256(deployer[20] || nonce_be[8] ||
+/// artifact_hash[32] || constructor_hash[32]), first 20 bytes, encoded with HRP
+/// "sync". Port of vm::bech32::derive_contract_address_snts01 (same inputs, same
+/// output); the constructor hash is fixed at zero, exactly as the native VM does.
+pub fn derive_contract_address(deployer: &[u8; 20], nonce: u64, artifact_hash: &[u8; 32]) -> Result<String, String> {
+    use sha3::{Digest as _, Sha3_256};
+    let constructor_hash = [0u8; 32];
+    let mut hasher = Sha3_256::new();
+    hasher.update(deployer);
+    hasher.update(&nonce.to_be_bytes());
+    hasher.update(artifact_hash);
+    hasher.update(&constructor_hash);
+    let digest: [u8; 32] = hasher.finalize().into();
+    let mut id = [0u8; 20];
+    id.copy_from_slice(&digest[0..20]);
+    encode_network_address("sync", &id)
+}
+
 
 /// Decodes an SNTS-01 network address (synw1..., syna1..., etc., or the
 /// all-zero sentinel) into the VM's 20-byte internal identifier -- exact

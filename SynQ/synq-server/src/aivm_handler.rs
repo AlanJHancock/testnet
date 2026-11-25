@@ -1686,28 +1686,20 @@ contract A {
     }
 
     #[tokio::test]
-    async fn unimplemented_host_function_fails_closed_not_unsafely() {
-        // Item 6 audit finding (a): several builtins declared in the
-        // import table (addr.*, auth.*) aren't wired up in
-        // execute_host_call yet and return HostFunctionNotDeclared.
-        // (asset.* used to be in this bucket too -- fixed 2026-08-22;
-        // string.length/string.concat/string.eq (str_len/str_concat/
-        // str_eq) used to be too -- fixed 2026-08-25, see
-        // aivm/src/host.rs's "String builtins" arms; to_tsynq/addr.encode
-        // and from_tsynq/from_syn/from_syna/addr.decode used to stand in
-        // as the still-unimplemented case too -- fixed 2026-09-09, see
-        // `address_encode_decode_round_trip_succeeds_through_dry_run`
-        // below. contract_address/addr.contract_address now stands in as
-        // the still-unimplemented case: it's intentionally left
-        // undeclared pending Justin's Phase 3 contract-address SNTS-01
-        // HRP-migration sequencing call, see
-        // notes/synq-forge-toolchain/address-engine-migration-scope.md and
-        // vm::bech32::derive_contract_address_snts01's doc comment.)
-        // Regression guard: calling one of them through a real dry run
-        // must still come back as a clean success:false with a clear
-        // error -- not a panic, not a silently-wrong success, and
-        // critically not partial state changes made visible (state stays
-        // discarded regardless of where execution stopped).
+    async fn contract_address_derives_sync_address_through_dry_run() {
+        // History: this test used to be `unimplemented_host_function_fails_closed_not_unsafely`.
+        // It used contract_address/addr.contract_address as the one declared-but-undeclared
+        // builtin, intentionally left unimplemented pending Justin's Phase 3 contract-address
+        // sequencing call, and asserted a clean success:false. On 25 Nov 2026 Alan decided the
+        // legacy tsynq form can be dropped (nothing is deployed on chain 1266 and its genesis is
+        // being redone), so addr.contract_address is now declared with the SNTS-01 "sync"
+        // derivation, the same as the native VM's ContractAddr. INTERIM: Justin's frozen
+        // NATIVE_256 form replaces it later. No declared host function is left without an arm,
+        // so the generic "undeclared host function fails closed" guarantee is now covered at the
+        // engine level instead (aivm/tests/addr_test.rs, test_undeclared_host_function_still_
+        // fails_closed), where an arbitrary host index can be used. What this handler-level
+        // test still pins: the call succeeds through a real dry run, returns a sync1... address
+        // (never tsynq), and state stays discarded.
         let src = "contract AddrTest { state { dummy: u256; } impl { @public function check_addr() as caller -> str { return contract_address(caller, 1, 0); } } }";
         let state = test_state();
         let (status, RespJson(body)) = estimate_gas_handler(
@@ -1716,9 +1708,11 @@ contract A {
             Json(req(src, "check_addr")),
         ).await;
         assert_eq!(status, StatusCode::OK);
-        assert!(!body.success, "an unimplemented host function must fail closed: {body:?}");
-        assert!(body.state_discarded);
-        assert!(!body.errors.is_empty());
+        assert!(body.success, "contract_address must now succeed through a dry run: {body:?}");
+        let shown = format!("{:?}", body.return_value);
+        assert!(shown.contains("sync1"), "expected a sync1... contract address, got {shown}");
+        assert!(!shown.contains("tsynq"), "tsynq is retired, got {shown}");
+        assert!(body.state_discarded, "a dry run must never persist state");
     }
 
     #[tokio::test]

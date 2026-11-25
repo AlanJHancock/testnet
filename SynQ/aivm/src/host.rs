@@ -1131,6 +1131,42 @@ McEliece, or HQC operation slot exists yet)", builtin
                 .map_err(|e| AivmError::HostFunctionFailed(format!("addr.encode: {}", e)))?;
             stack.push(Value::String(encoded));
         }
+        // 25 Nov 2026: declared (was intentionally undeclared pending Phase 3). Same
+        // rules as the native VM's ContractAddr opcode: the deployer is the low 20
+        // bytes of its value, the nonce must fit u64, the artifact hash is right-
+        // aligned to 32 bytes, the constructor hash is zero, and the address uses
+        // the "sync" HRP (SNTS-01). Arguments are pushed in order, so the stack
+        // pops artifact_hash, then nonce, then deployer. INTERIM until Justin's
+        // frozen NATIVE_256 form replaces the derivation.
+        "addr.contract_address" => {
+            let artifact_v = stack.pop().ok_or(AivmError::StackUnderflow)?;
+            let nonce_v = stack.pop().ok_or(AivmError::StackUnderflow)?;
+            let deployer_v = stack.pop().ok_or(AivmError::StackUnderflow)?;
+            let deployer_u = deployer_v.as_u256()?;
+            let mut deployer = [0u8; 20];
+            deployer.copy_from_slice(&deployer_u.to_be_bytes::<32>()[12..32]);
+            let nonce_u = nonce_v.as_u256()?;
+            let nonce: u64 = nonce_u.try_into().map_err(|_| {
+                AivmError::HostFunctionFailed("addr.contract_address: nonce overflow".to_string())
+            })?;
+            let artifact_hash: [u8; 32] = match &artifact_v {
+                Value::Bytes32(b) => *b,
+                Value::Bytes(b) if b.len() >= 32 => {
+                    let mut h = [0u8; 32];
+                    h.copy_from_slice(&b[b.len() - 32..]);
+                    h
+                }
+                Value::Bytes(b) => {
+                    let mut h = [0u8; 32];
+                    h[32 - b.len()..].copy_from_slice(b);
+                    h
+                }
+                other => other.as_u256()?.to_be_bytes::<32>(),
+            };
+            let encoded = crate::addr::derive_contract_address(&deployer, nonce, &artifact_hash)
+                .map_err(|e| AivmError::HostFunctionFailed(format!("addr.contract_address: {}", e)))?;
+            stack.push(Value::String(encoded));
+        }
         "addr.decode" => {
             // from_tsynq(s)/from_syn(s)/from_syna(s): s is a str-typed
             // Bech32m address. Rebuilds the full 41-byte SynqAddress-shaped

@@ -238,3 +238,75 @@ fn test_addr_encode_rejects_oversized_bytes() {
     let msg = format!("{:?}", err);
     assert!(msg.contains("address"), "expected an address-related TypeMismatch, got: {}", msg);
 }
+
+
+// ───── addr.contract_address (HostCall(19)), declared 25 Nov 2026 ─────────────
+//
+// Was intentionally undeclared pending Justin's Phase 3 sequencing; nothing is
+// deployed on chain 1266 and its genesis is being redone, so it now derives the
+// SNTS-01 "sync" address, matching the native vm crate's default ContractAddr.
+// INTERIM: Justin's frozen NATIVE_256 form replaces the derivation later.
+
+fn contract_addr(deployer: u64, nonce: u64, artifact: u64) -> Result<Option<Value>, String> {
+    let ctx = ExecutionContext::testnet([0u8; 41], [0u8; 41]);
+    // Arguments are pushed in call order, so the stack pops artifact, nonce, deployer.
+    let (instructions, functions) = one_fn(vec![
+        Instruction::PushU64(deployer),
+        Instruction::PushU64(nonce),
+        Instruction::PushU64(artifact),
+        Instruction::HostCall(19),
+        Instruction::Ret,
+    ]);
+    let avm = Avm::new(instructions, functions, make_host());
+    let mut state = StateOverlay::new();
+    avm.execute(0, vec![], &ctx, &mut state)
+        .map(|r| r.return_value)
+        .map_err(|e| format!("{:?}", e))
+}
+
+fn as_string(v: Option<Value>) -> String {
+    match v { Some(Value::String(s)) => s, other => panic!("expected a string address, got {:?}", other) }
+}
+
+/// The value the NATIVE VM's ContractAddr (0x56) returns for the same inputs,
+/// read live from the dev server's /session/run on 25 Nov 2026 for
+/// contract_address(1, 1, 1). Both engines must agree byte for byte.
+#[test]
+fn test_contract_address_matches_native_vm_for_1_1_1() {
+    let got = as_string(contract_addr(1, 1, 1).expect("addr.contract_address must be declared"));
+    assert_eq!(got, "sync17mqhu92hjphurumwl490ulqua5lw929ky42k");
+}
+
+#[test]
+fn test_contract_address_uses_sync_hrp_never_tsynq() {
+    let got = as_string(contract_addr(7, 3, 42).unwrap());
+    assert!(got.starts_with("sync1"), "expected a sync1... address, got {}", got);
+    assert!(!got.contains("tsynq"), "tsynq is retired: {}", got);
+}
+
+#[test]
+fn test_contract_address_is_deterministic() {
+    assert_eq!(contract_addr(9, 2, 5).unwrap(), contract_addr(9, 2, 5).unwrap());
+}
+
+#[test]
+fn test_contract_address_changes_with_each_input() {
+    let base = as_string(contract_addr(1, 1, 1).unwrap());
+    assert_ne!(base, as_string(contract_addr(2, 1, 1).unwrap()), "deployer must matter");
+    assert_ne!(base, as_string(contract_addr(1, 2, 1).unwrap()), "nonce must matter");
+    assert_ne!(base, as_string(contract_addr(1, 1, 2).unwrap()), "artifact hash must matter");
+}
+
+/// Fail closed is still guaranteed for anything NOT in the import table: an
+/// undeclared host index must error, never return a made-up value.
+#[test]
+fn test_undeclared_host_function_still_fails_closed() {
+    let ctx = ExecutionContext::testnet([0u8; 41], [0u8; 41]);
+    let (instructions, functions) = one_fn(vec![
+        Instruction::HostCall(250),
+        Instruction::Ret,
+    ]);
+    let avm = Avm::new(instructions, functions, make_host());
+    let mut state = StateOverlay::new();
+    assert!(avm.execute(0, vec![], &ctx, &mut state).is_err(), "an undeclared host function must not succeed");
+}
