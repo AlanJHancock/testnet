@@ -1069,9 +1069,15 @@ impl QuantumVM {
 
             // ── ContractAddr (0x56): pop deployer + nonce + artifact_hash → push sync... (SNTS-01, tsynq retired) ──
             OpCode::ContractAddr => {
-                let deployer_v = self.stack.pop().ok_or(VMError::StackUnderflow)?;
-                let nonce_v = self.stack.pop().ok_or(VMError::StackUnderflow)?;
+                // 25 Nov 2026: arguments are pushed in declared order
+                // (deployer, nonce, artifact_hash; see ir/lower.rs), so the
+                // artifact hash is on TOP and pops first. This used to pop
+                // deployer first, which silently reversed the first and last
+                // arguments of contract_address(deployer, nonce, artifact).
+                // The AIVM (addr.contract_address) reads the declared order.
                 let artifact_v = self.stack.pop().ok_or(VMError::StackUnderflow)?;
+                let nonce_v = self.stack.pop().ok_or(VMError::StackUnderflow)?;
+                let deployer_v = self.stack.pop().ok_or(VMError::StackUnderflow)?;
 
                 let deployer = match deployer_v {
                     Value::U256(ref u) => {

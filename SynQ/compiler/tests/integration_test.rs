@@ -871,3 +871,62 @@ fn test_attestation_v1_structure() {
     assert_eq!(&payload[73..], raw_bytecode, "raw bytecode wrong");
     assert_eq!(payload.len(), 73 + raw_bytecode.len());
 }
+
+
+// ───── contract_address(deployer, nonce, artifact) argument order (25 Nov 2026) ─────
+//
+// The native VM used to pop `deployer` first, so contract_address(a, b, c) behaved as
+// deployer=c, artifact=a: the first and last arguments were silently swapped, while the
+// compiler pushes them in declared order and the AIVM reads them that way. Only the
+// middle argument (nonce) agreed, and a symmetric test such as (1,1,1) hid it. These use
+// three DIFFERENT values so any swap changes the address.
+
+fn expected_contract_addr(deployer: u64, nonce: u64, artifact: u64) -> String {
+    let mut d = [0u8; 20];
+    d[12..20].copy_from_slice(&deployer.to_be_bytes());
+    let mut a = [0u8; 32];
+    a[24..32].copy_from_slice(&artifact.to_be_bytes());
+    quantumvm::bech32::derive_contract_address_snts01(&d, nonce, &a, &[0u8; 32]).unwrap()
+}
+
+fn run_contract_addr(deployer: u64, nonce: u64, artifact: u64) -> String {
+    let source = r#"
+        contract AddrOrder {
+            function derive(deployer: UInt256, nonce: UInt256, artifact: UInt256) {
+                return contract_address(deployer, nonce, artifact);
+            }
+        }
+    "#;
+    let bytecode = compile(source);
+    let mut vm = QuantumVM::new();
+    vm.load_bytecode(&bytecode).unwrap();
+    let args = [
+        Value::U128(deployer as u128),
+        Value::U128(nonce as u128),
+        Value::U128(artifact as u128),
+    ];
+    match vm.call_function("derive", &args).unwrap().unwrap() {
+        Value::Bytes(b) => String::from_utf8(b).unwrap(),
+        other => panic!("expected an address string, got {:?}", other),
+    }
+}
+
+#[test]
+fn test_contract_address_follows_declared_argument_order() {
+    // deployer=7, nonce=3, artifact=42 are all different on purpose.
+    assert_eq!(run_contract_addr(7, 3, 42), expected_contract_addr(7, 3, 42));
+    assert_eq!(run_contract_addr(123456789, 0, 999), expected_contract_addr(123456789, 0, 999));
+}
+
+#[test]
+fn test_contract_address_first_and_last_arguments_are_not_swapped() {
+    let right = run_contract_addr(7, 3, 42);
+    let swapped = expected_contract_addr(42, 3, 7); // what the old reversed pop order produced
+    assert_ne!(right, swapped, "deployer and artifact must not be interchanged");
+}
+
+#[test]
+fn test_contract_address_uses_sync_hrp() {
+    let got = run_contract_addr(7, 3, 42);
+    assert!(got.starts_with("sync1"), "expected sync1..., got {}", got);
+}
