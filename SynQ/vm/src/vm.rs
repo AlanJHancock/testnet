@@ -1067,7 +1067,7 @@ impl QuantumVM {
                 self.stack.push(Value::U256(U256::from_be_bytes::<32>(b32)));
             }
 
-            // ── ContractAddr (0x56): pop deployer + nonce + artifact_hash → push tsynq... ──
+            // ── ContractAddr (0x56): pop deployer + nonce + artifact_hash → push sync... (SNTS-01, tsynq retired) ──
             OpCode::ContractAddr => {
                 let deployer_v = self.stack.pop().ok_or(VMError::StackUnderflow)?;
                 let nonce_v = self.stack.pop().ok_or(VMError::StackUnderflow)?;
@@ -1149,16 +1149,16 @@ impl QuantumVM {
                 let constructor_hash = [0u8; 32];
                 let network = std::option_env!("SYNQ_NETWORK_ID").unwrap_or("synergy-testnet-v3");
 
-                // Phase 3 prototype opt-in (see notes/synq-forge-toolchain/
-                // address-engine-migration-scope.md #4): default stays the
-                // legacy tsynq/SHA-256 derivation so every existing deployed
-                // contract keeps deriving byte-identical addresses. Setting
-                // SYNQ_CONTRACT_ADDR_SNTS01=1 switches new derivations to
-                // the SNTS v1.3-conformant sync/SHA3-256 path for review and
-                // testing ahead of an explicit Phase 3 sequencing decision.
-                let use_snts01 = std::env::var("SYNQ_CONTRACT_ADDR_SNTS01")
-                    .map(|v| v == "1")
-                    .unwrap_or(false);
+                // Contract addresses now derive on the SNTS v1.3 `sync` path by default
+                // (SHA3-256, `encode_network_address` with HRP "sync"). The legacy tsynq /
+                // SHA-256 derivation is retired: nothing is deployed on chain 1266 and its
+                // genesis is being redone, so there are no existing addresses to preserve.
+                // SYNQ_CONTRACT_ADDR_LEGACY_TSYNQ=1 restores the old tsynq output for
+                // comparison only. This is an interim default: the final NATIVE_256 form
+                // is Justin's to freeze (16 Oct 2026), and this will be swapped to it then.
+                let use_snts01 = std::env::var("SYNQ_CONTRACT_ADDR_LEGACY_TSYNQ")
+                    .map(|v| v != "1")
+                    .unwrap_or(true);
                 let result = if use_snts01 {
                     crate::bech32::derive_contract_address_snts01(&deployer, nonce, &artifact_hash, &constructor_hash)
                 } else {

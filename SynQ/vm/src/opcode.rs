@@ -90,7 +90,7 @@ pub enum OpCode {
     AuthIdentity  = 0x53,  // pop envelope → push UMA identity (U256)
     AddrEncode   = 0x54,  // pop 20-byte value → push tsynq... Bech32m string as Bytes
     AddrDecode   = 0x55,  // pop Bech32m string (Bytes) → push 20-byte value as U256
-    ContractAddr = 0x56,  // pop deployer(U256) + nonce(U256) + artifact_hash(Bytes32) → push tsynq... Bech32m string
+    ContractAddr = 0x56,  // pop deployer(U256) + nonce(U256) + artifact_hash(Bytes32) → push sync... Bech32m string (SNTS-01; tsynq retired)
     // ── Linear asset tracking (0x57-0x5B) ──────────────────────────────
     AssetCreate   = 0x57,  // pop type_tag(I32) + value(U256) → push asset_id(U256)
     AssetTransfer = 0x58,  // pop new_owner(U256) + asset_id(U256) → push new_asset_id(U256)
