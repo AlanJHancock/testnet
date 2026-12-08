@@ -2,7 +2,7 @@
 //!
 //! Internal address: 41 bytes
 //!   [0]    address version (0x01)
-//!   [1..3] network ID (0x04f2 for chain 1266)
+//!   [1..3] network ID (0x26f1 for chain 9969)
 //!   [3..5] algorithm ID (e.g. 0x0102 for ML-DSA-65)
 //!   [5..37] public key hash = SHA-256(public_key_bytes)
 //!   [37..41] checksum = first 4 bytes of SHA-256(version || network_id || algo_id || pk_hash)
@@ -23,8 +23,12 @@ pub const HRP_MAINNET: &str = "synq";
 /// Address version per spec.
 pub const ADDR_VERSION: u8 = 0x01;
 
-/// Network ID for chain 1266 (testnet).
-pub const NETWORK_ID_TESTNET: [u8; 2] = 0x04f2u16.to_be_bytes();
+/// Network ID for chain 9969 (testnet): the chain ID as two big-endian bytes.
+/// 9969 = 0x26f1. This was 0x04f2 for chain 1266. It is part of every account
+/// address (bytes 1..3) and of its checksum, so changing it changes every
+/// syna/synw address string. Contract (sync) addresses do NOT use it. A test in
+/// aivm/src/addr.rs keeps this equal to the aivm copy and to the chain ID.
+pub const NETWORK_ID_TESTNET: [u8; 2] = 0x26f1u16.to_be_bytes();
 
 /// Algorithm ID for ML-DSA-65 (default).
 pub const ALGO_ML_DSA_65: [u8; 2] = 0x0102u16.to_be_bytes();
@@ -745,12 +749,12 @@ mod tests {
 
         // Verify structure per spec
         assert_eq!(bytes[0], 0x01, "address version must be 0x01");
-        assert_eq!(&bytes[1..3], &[0x04, 0xf2], "network ID must be 0x04f2 for chain 1266");
+        assert_eq!(&bytes[1..3], &[0x26, 0xf1], "network ID must be 0x26f1 for chain 9969");
         assert_eq!(&bytes[3..5], &[0x01, 0x02], "algorithm ID must be 0x0102 for ML-DSA-65");
         assert_eq!(&bytes[5..37], hex::decode("039058c6f2c0cb492c533b0a4d14ef77cc0f78abccced5287d84a1a2011cfb81").unwrap(), "pk_hash must match spec test vector");
 
         // Verify checksum
-        let expected = SynqAddress::compute_checksum(0x01, &[0x04, 0xf2], &[0x01, 0x02], &addr.pk_hash);
+        let expected = SynqAddress::compute_checksum(0x01, &NETWORK_ID_TESTNET, &[0x01, 0x02], &addr.pk_hash);
         assert_eq!(&bytes[37..41], &expected, "checksum must be SHA-256 first 4 bytes");
     }
 }
@@ -881,5 +885,17 @@ mod network_address_tests {
         let constructor_hash = [0xbbu8; 32];
         let legacy = derive_contract_address(&deployer, 3, &artifact_hash, &constructor_hash, "synergy-testnet-v3").unwrap();
         assert!(legacy.starts_with("tsynq1"), "legacy path must still emit tsynq, got: {}", legacy);
+    }
+}
+
+#[cfg(test)]
+mod chain_id_consistency {
+    use super::*;
+
+    /// 9969 as two big-endian bytes. aivm/src/addr.rs asserts its own copy equals
+    /// aivm::CHAIN_ID; this pins the vm copy to the same number, so all three agree.
+    #[test]
+    fn network_id_matches_chain_9969() {
+        assert_eq!(NETWORK_ID_TESTNET, 9969u16.to_be_bytes());
     }
 }

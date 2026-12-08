@@ -49,7 +49,7 @@ impl Manifest {
                 "domain_separation": true
             }),
             required_signature_algorithm: "ML-DSA-65".to_string(),
-            required_chain_id: 1266,
+            required_chain_id: crate::CHAIN_ID,
             required_network_id: "synergy-testnet-v3".to_string(),
             required_aivm_version: "0.1".to_string(),
             permissions: vec![],
@@ -74,13 +74,13 @@ pub enum ManifestValidation {
     Invalid(crate::errors::AivmError),
 }
 
-/// Validate manifest against chain-1266 (V3) testnet requirements.
+/// Validate manifest against the testnet (V3) requirements for crate::CHAIN_ID.
 /// Accepts legacy network id strings for backward compatibility with
 /// manifests signed before the 1264 -> 1266 chain ID migration.
 pub fn validate_manifest(manifest: &Manifest) -> ManifestValidation {
-    if manifest.required_chain_id != 1266 {
+    if manifest.required_chain_id != crate::CHAIN_ID {
         return ManifestValidation::Invalid(crate::errors::AivmError::ManifestChainIdMismatch {
-            expected: 1266,
+            expected: crate::CHAIN_ID,
             got: manifest.required_chain_id,
         });
     }

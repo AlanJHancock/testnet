@@ -31,7 +31,7 @@
 //     [4]      version         1
 //     [5]      flags           bit0=manifest, bit1=signature, bit2=ir_dump
 //     [6..8]   section_count   u16 LE
-//     [8..12]  chain_id        u32 LE  (1266 for testnet)
+//     [8..12]  chain_id        u32 LE  (9969 for testnet)
 //     [12..16] timestamp       u32 LE  (Unix epoch)
 //
 //   Sections (repeated section_count times):

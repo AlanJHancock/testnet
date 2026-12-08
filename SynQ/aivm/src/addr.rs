@@ -40,8 +40,9 @@ const HRP_WALLET: &str = "synw";
 
 /// Address version per synq-address-format-spec (see vm::bech32::ADDR_VERSION).
 const ADDR_VERSION: u8 = 0x01;
-/// Network ID for chain 1266 (testnet) -- see vm::bech32::NETWORK_ID_TESTNET.
-const NETWORK_ID_TESTNET: [u8; 2] = [0x04, 0xf2];
+/// Network ID for chain 9969 (testnet) -- see vm::bech32::NETWORK_ID_TESTNET.
+/// Must equal that constant and CHAIN_ID as big-endian bytes (test below).
+const NETWORK_ID_TESTNET: [u8; 2] = [0x26, 0xf1];
 /// Algorithm ID for ML-DSA-65 (default signer algorithm) -- see
 /// vm::bech32::ALGO_ML_DSA_65.
 const ALGO_ML_DSA_65: [u8; 2] = [0x01, 0x02];
@@ -257,4 +258,18 @@ pub fn decoded_id_to_address_bytes(id: &[u8; 20]) -> [u8; 41] {
     let hash = hasher.finalize();
     buf[37..41].copy_from_slice(&hash[0..4]);
     buf
+}
+
+#[cfg(test)]
+mod chain_id_consistency {
+    use super::*;
+
+    /// The account address network ID is the chain ID as two big-endian bytes.
+    /// aivm keeps its own copy (it cannot depend on synq-vm without a cycle), so
+    /// this fails if either the chain ID or the copy is changed on its own.
+    #[test]
+    fn network_id_is_the_chain_id_as_big_endian_bytes() {
+        let chain = u16::try_from(crate::CHAIN_ID).expect("chain id must fit the 2-byte network ID");
+        assert_eq!(NETWORK_ID_TESTNET, chain.to_be_bytes(), "aivm address network ID out of step with CHAIN_ID");
+    }
 }

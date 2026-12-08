@@ -190,7 +190,7 @@ pub fn build_deploy_envelope(args: &DeployEnvelopeArgs) -> Result<(), String> {
     println!();
     println!("Ready to submit once write RPC is live:");
     println!(
-        "  synergy-node tx create-aegis --chain-id 1266 --network-id synergy-testnet-v3 \\"
+        "  synergy-node tx create-aegis --chain-id 9969 --network-id synergy-testnet-v3 \\"
     );
     println!(
         "    --synq-deploy-envelope {} \\",
@@ -277,7 +277,7 @@ pub fn build_call_envelope(args: &CallEnvelopeArgs) -> Result<(), String> {
     println!();
     println!("Ready to submit once write RPC is live:");
     println!(
-        "  synergy-node tx create-aegis --chain-id 1266 --network-id synergy-testnet-v3 \\"
+        "  synergy-node tx create-aegis --chain-id 9969 --network-id synergy-testnet-v3 \\"
     );
     println!("    --synq-call-envelope {}", args.out_path.display());
     Ok(())
